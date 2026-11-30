@@ -1,0 +1,89 @@
+import os
+from dotenv import load_dotenv
+from mcp.server.fastmcp import FastMCP
+from serpapi import GoogleSearch
+
+load_dotenv()
+
+# Instância do servidor FastMCP
+mcp = FastMCP("Wayfinder-Tools-Server")
+
+
+@mcp.tool()
+def pesquisar_passagens_web(origem: str, destino: str, data_ida: str, data_volta: str = None) -> str:
+    """Pesquisa preços reais de passagens aéreas no Google Flights usando SerpAPI."""
+    try:
+        api_key = os.getenv("SERPAPI_API_KEY")
+        if not api_key:
+            return "Erro: SERPAPI_API_KEY não configurada."
+
+        params = {
+            "engine": "google_flights",
+            "departure_id": origem,
+            "arrival_id": destino,
+            "outbound_date": data_ida,
+            "currency": "BRL",
+            "hl": "pt-br",
+            "api_key": api_key
+        }
+
+        if data_volta:
+            params["return_date"] = data_volta
+            params["type"] = "1"
+        else:
+            params["type"] = "2"
+
+        search = GoogleSearch(params)
+        results = search.get_dict()
+
+        flights_data = results.get("best_flights", []) or results.get("other_flights", [])
+
+        if not flights_data:
+            return f"Nenhum voo encontrado para a rota {origem} -> {destino} nas datas informadas."
+
+        resumo_voos = []
+        for flight in flights_data[:3]:
+            preco = flight.get("price", "N/A")
+            airline = flight.get("flights", [{}])[0].get("airline", "Companhia desconhecida")
+            duration = flight.get("total_duration", "N/A")
+            resumo_voos.append(f"- {airline}: R$ {preco} (Duração: {duration} min)")
+
+        return f"Cotações encontradas para {origem} -> {destino}:\n" + "\n".join(resumo_voos)
+
+    except Exception as e:
+        return f"Erro ao realizar busca de voos: {str(e)}"
+
+
+@mcp.tool()
+def calcular_viabilidade_milhas(preco_dinheiro: float, quantidade_milhas: int, taxas_embarque: float = 0.0) -> str:
+    """Calcula o CPM (Custo por Milha) e avalia a viabilidade financeira do resgate com milhas."""
+    if quantidade_milhas <= 0:
+        return "Erro: Quantidade de milhas deve ser maior que zero."
+
+    valor_milhas_bruto = preco_dinheiro - taxas_embarque
+    if valor_milhas_bruto <= 0:
+        return "Descontando as taxas de embarque, a passagem em dinheiro sai mais barata ou igual. Não compensa usar milhas."
+
+    cpm = (valor_milhas_bruto / quantidade_milhas) * 1000
+
+    # CPM de referência médio de mercado (R$ 17,50 a R$ 20,00 por 1.000 milhas)
+    cpm_referencia = 17.50
+
+    if cpm >= cpm_referencia:
+        recomendacao = "VIÁVEL! O valor gerado por mil milhas está acima do custo médio de mercado."
+    else:
+        recomendacao = "NÃO VIÁVEL! É mais rentável pagar em dinheiro ou guardar as milhas para outra emissão."
+
+    return (
+        f"--- Análise de CPM ---\n"
+        f"• Valor em Dinheiro: R$ {preco_dinheiro:.2f}\n"
+        f"• Taxas de Embarque: R$ {taxas_embarque:.2f}\n"
+        f"• Milhas Exigidas: {quantidade_milhas:,}\n"
+        f"• CPM (Custo por Milha): R$ {cpm:.2f} por 1.000 milhas\n"
+        f"• Parecer: {recomendacao}"
+    )
+
+
+if __name__ == "__main__":
+    # Inicia o servidor MCP via STDIO (canal padrão de comunicação do MCP)
+    mcp.run()
