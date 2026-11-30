@@ -55,3 +55,37 @@ def pesquisar_passagens_web(origem: str, destino: str, data_ida: str, data_volta
 
     except Exception as e:
         return f"Erro ao realizar busca de voos: {str(e)}"
+
+@tool
+def calcular_viabilidade_milhas(preco_dinheiro: float, quantidade_milhas: int, taxas_embarque: float = 0.0) -> str:
+    """
+    Calcula o CPM (Custo por Milha) e avalia a viabilidade financeira do resgate com milhas.
+    
+    Args:
+        preco_dinheiro: Valor total da passagem pagando em dinheiro (BRL).
+        quantidade_milhas: Quantidade total de milhas exigida para o resgate.
+        taxas_embarque: Valor pago em dinheiro referente às taxas de embarque/aeroportuárias.
+    """
+    if quantidade_milhas <= 0:
+        return "Erro: Quantidade de milhas deve ser maior que zero."
+
+    valor_milhas_bruto = preco_dinheiro - taxas_embarque
+    if valor_milhas_bruto <= 0:
+        return "Descontando as taxas de embarque, a passagem em dinheiro sai mais barata ou igual. Não compensa usar milhas."
+
+    cpm = (valor_milhas_bruto / quantidade_milhas) * 1000
+    cpm_referencia = 17.50
+
+    if cpm >= cpm_referencia:
+        recomendacao = "VIÁVEL! O valor gerado por mil milhas está acima do custo médio de mercado."
+    else:
+        recomendacao = "NÃO VIÁVEL! É mais rentável pagar em dinheiro ou guardar as milhas para outra emissão."
+
+    return (
+        f"--- Análise de CPM ---\n"
+        f"• Valor em Dinheiro: R$ {preco_dinheiro:.2f}\n"
+        f"• Taxas de Embarque: R$ {taxas_embarque:.2f}\n"
+        f"• Milhas Exigidas: {quantidade_milhas:,}\n"
+        f"• CPM (Custo por Milha): R$ {cpm:.2f} por 1.000 milhas\n"
+        f"• Parecer: {recomendacao}"
+    )
