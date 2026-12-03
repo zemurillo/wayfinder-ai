@@ -30,6 +30,7 @@ class ChatResponse(BaseModel):
     response: str
     tool_calls_executed: List[str] = Field(default_factory=list, description="Lista de ferramentas acionadas pelo agente")
     models_used: List[str] = Field(default_factory=list, description="Modelos usados para gerar a resposta")
+    pdf_filename: Optional[str] = Field(default=None, description="Nome do PDF gerado para download")
 
 class HealthCheckResponse(BaseModel):
     status: str

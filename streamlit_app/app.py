@@ -1,6 +1,12 @@
 import uuid
+import requests
 import streamlit as st
-from utils import enviar_mensagem_api
+from utils import (
+    baixar_pdf_api,
+    enviar_mensagem_api,
+    extrair_nome_pdf,
+    limpar_link_pdf,
+)
 
 # Configuração da Página
 st.set_page_config(
@@ -22,6 +28,27 @@ if "messages" not in st.session_state:
         {"role": "assistant", "content": "Olá! Sou o Wayfinder AI. Como posso ajudar com sua viagem hoje?"}
     ]
 
+if "pdf_downloads" not in st.session_state:
+    st.session_state.pdf_downloads = {}
+
+
+def renderizar_download_pdf(filename: str) -> None:
+    if filename not in st.session_state.pdf_downloads:
+        try:
+            st.session_state.pdf_downloads[filename] = baixar_pdf_api(filename)
+        except requests.exceptions.RequestException as exc:
+            st.error(f"Não foi possível obter o PDF pela API: {exc}")
+            return
+
+    st.download_button(
+        "⬇️ Baixar roteiro em PDF",
+        data=st.session_state.pdf_downloads[filename],
+        file_name=filename,
+        mime="application/pdf",
+        key=f"download-{filename}",
+    )
+
+
 # 2. Barra Lateral (Sidebar) com Informações de Controle
 with st.sidebar:
     st.header("⚙️ Painel de Controle")
@@ -42,12 +69,15 @@ with st.sidebar:
 # 3. Exibição do Histórico de Mensagens no Chat
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+        st.markdown(limpar_link_pdf(msg["content"]))
         # Exibe badges visuais se ferramentas foram acionadas nessa mensagem
         if "tools" in msg and msg["tools"]:
             st.caption(f"🛠️ *Ferramentas utilizadas:* {', '.join([f'`{t}`' for t in msg['tools']])}")
         if msg.get("models_used"):
             st.caption(f"🤖 *Modelo utilizado:* {', '.join([f'`{model}`' for model in msg['models_used']])}")
+        pdf_filename = msg.get("pdf_filename") or extrair_nome_pdf(msg["content"])
+        if pdf_filename:
+            renderizar_download_pdf(pdf_filename)
 
 # 4. Input do Usuário
 if prompt := st.chat_input("Ex: Vale a pena pagar R$ 900 ou usar 35.000 milhas + R$ 100 de taxa de GRU para IGU?"):
@@ -67,6 +97,11 @@ if prompt := st.chat_input("Ex: Vale a pena pagar R$ 900 ou usar 35.000 milhas +
             texto_resposta = dados_resposta.get("response", "Sem resposta.")
             tools_rodadas = dados_resposta.get("tool_calls_executed", [])
             modelos_usados = dados_resposta.get("models_used", [])
+            pdf_filename = (
+                dados_resposta.get("pdf_filename")
+                or extrair_nome_pdf(texto_resposta)
+            )
+            texto_resposta = limpar_link_pdf(texto_resposta)
 
             # Renderiza no chat
             st.markdown(texto_resposta)
@@ -74,6 +109,8 @@ if prompt := st.chat_input("Ex: Vale a pena pagar R$ 900 ou usar 35.000 milhas +
                 st.caption(f"🛠️ *Ferramentas utilizadas:* {', '.join([f'`{t}`' for t in tools_rodadas])}")
             if modelos_usados:
                 st.caption(f"🤖 *Modelo utilizado:* {', '.join([f'`{model}`' for model in modelos_usados])}")
+            if pdf_filename:
+                renderizar_download_pdf(pdf_filename)
 
     # Salva no histórico da sessão do Streamlit
     st.session_state.messages.append({
@@ -81,4 +118,5 @@ if prompt := st.chat_input("Ex: Vale a pena pagar R$ 900 ou usar 35.000 milhas +
         "content": texto_resposta,
         "tools": tools_rodadas,
         "models_used": modelos_usados,
+        "pdf_filename": pdf_filename,
     })
