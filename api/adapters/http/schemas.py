@@ -12,8 +12,18 @@ from typing import Optional, List, Dict, Any
 
 # BaseModel é uma classe base fornecida pelo Pydantic, uma biblioteca de validação de dados em Python. Ele permite a criação de modelos de dados com validação automática, conversão de tipos e documentação. Ao herdar de BaseModel, você pode definir atributos com tipos específicos, fornecer valores padrão e adicionar validações personalizadas, garantindo que os dados sejam consistentes e corretos ao serem instanciados.
 class ChatRequest(BaseModel):
-    session_id: str = Field(..., example="sessao-123", description="Identificador único da conversa")
-    message: str = Field(..., example="Vale a pena pagar R$ 850 ou usar 32.000 milhas?", description="Mensagem enviada pelo usuário")
+    session_id: str = Field(
+        ...,
+        example="sessao-123",
+        description="Identificador único da conversa",
+    )
+    message: str = Field(
+        ...,
+        min_length=1,
+        max_length=4000,
+        example="Vale a pena pagar R$ 850 ou usar 32.000 milhas?",
+        description="Mensagem enviada pelo usuário",
+    )
 
 class ChatResponse(BaseModel):
     session_id: str

@@ -1,53 +1,104 @@
 import asyncio
-import nest_asyncio
+from typing import TypedDict, Annotated, Sequence
+from langchain_core.messages import BaseMessage, SystemMessage, AIMessage, HumanMessage
 from langchain_groq import ChatGroq
-from langgraph.graph import StateGraph, START
+from langgraph.graph import StateGraph, START, END
+from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
-# O cliente MCP fornece as ferramentas anunciadas pelo servidor para o agente.
-# Os detalhes de conexão com o servidor ficam encapsulados nessa função cliente.
+from langgraph.checkpoint.memory import MemorySaver
+
 from api.application.agents.mcp_client import obter_ferramentas_mcp
+from api.application.agents.prompt_templates import SYSTEM_PROMPT
+from api.application.agents.guards.input_validator import executar_input_guard
 
-# Permite executar o carregamento assíncrono das ferramentas mesmo quando já existe
-# um event loop ativo, como pode ocorrer ao executar a API com Uvicorn.
-nest_asyncio.apply()
 
-def _carregar_tools():
+# 1. Estado do Grafo (Idêntico ao graph.py)
+class AgentState(TypedDict):
+    messages: Annotated[Sequence[BaseMessage], add_messages]
+    is_valid: bool
+
+
+# 2. Carregamento Assíncrono Seguro das Ferramentas MCP
+def _carregar_tools_mcp():
     try:
-        # Reutiliza o event loop atual quando já existe um.
         loop = asyncio.get_event_loop()
     except RuntimeError:
-        # Cria e registra um event loop se ainda não houver um disponível.
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
-    
-    # Aguarda a resposta do cliente MCP e retorna as ferramentas disponibilizadas.
     return loop.run_until_complete(obter_ferramentas_mcp())
 
-# Busca as ferramentas do servidor MCP durante a inicialização deste módulo.
-mcp_tools = _carregar_tools()
 
-# Cria o modelo de linguagem e disponibiliza a ele as ferramentas recebidas do MCP.
-llm = ChatGroq(model="llama-3.3-70b-versatile")
+mcp_tools = _carregar_tools_mcp()
+
+# 3. LLM com binding das ferramentas vindas do MCP
+llm = ChatGroq(model="openai/gpt-oss-120b")
 llm_with_tools = llm.bind_tools(mcp_tools)
 
-def agent_node(state):
-    # Envia o histórico de mensagens ao modelo, que pode responder ou solicitar ferramentas.
+
+# --- NÓ 1: VALIDADOR DE ENTRADA (REGEX + LLM) ---
+def input_guard_node(state: AgentState):
     messages = state["messages"]
+
+    ultima_mensagem_user = ""
+    for msg in reversed(messages):
+        if isinstance(msg, HumanMessage) or (
+            isinstance(msg, tuple) and msg[0] == "user"
+        ):
+            ultima_mensagem_user = (
+                msg.content if isinstance(msg, HumanMessage) else msg[1]
+            )
+            break
+
+    is_approved, mensagem_erro = executar_input_guard(ultima_mensagem_user)
+
+    if not is_approved:
+        return {"messages": [AIMessage(content=mensagem_erro)], "is_valid": False}
+
+    return {"is_valid": True}
+
+
+# --- NÓ 2: AGENTE ORQUESTRADOR ---
+def orchestrator_node(state: AgentState):
+    messages = list(state["messages"])
+
+    if not any(
+        isinstance(m, SystemMessage)
+        or (isinstance(m, tuple) and m[0] == "system")
+        for m in messages
+    ):
+        messages.insert(0, SystemMessage(content=SYSTEM_PROMPT))
+
     response = llm_with_tools.invoke(messages)
     return {"messages": [response]}
 
-# Monta o fluxo do agente: o modelo pode encaminhar chamadas para o nó de ferramentas.
-workflow = StateGraph(dict)
 
-workflow.add_node("agent", agent_node)
-# O ToolNode executa as ferramentas MCP solicitadas pelo modelo e adiciona os resultados ao fluxo.
+# --- FUNÇÃO DE ROTEAMENTO CONDICIONAL ---
+def decidir_proximo_passo(state: AgentState):
+    if not state.get("is_valid", True):
+        return END
+    return "orchestrator"
+
+
+# --- MONTAGEM DO GRAFO ---
+workflow = StateGraph(AgentState)
+
+# Nós
+workflow.add_node("input_guard", input_guard_node)
+workflow.add_node("orchestrator", orchestrator_node)
 workflow.add_node("tools", ToolNode(mcp_tools))
 
-workflow.add_edge(START, "agent")
-# Direciona para as ferramentas quando o modelo as solicita; caso contrário, encerra o fluxo.
-workflow.add_conditional_edges("agent", tools_condition)
-# Após executar ferramentas, retorna ao agente para que ele avalie os resultados.
-workflow.add_edge("tools", "agent")
+# Arestas e Roteamento
+workflow.add_edge(START, "input_guard")
 
-# Compila o fluxo para que possa ser invocado pela aplicação.
-app_graph = workflow.compile()
+workflow.add_conditional_edges(
+    "input_guard", decidir_proximo_passo, {"orchestrator": "orchestrator", END: END}
+)
+
+workflow.add_conditional_edges(
+    "orchestrator", tools_condition, {"tools": "tools", END: END}
+)
+
+workflow.add_edge("tools", "orchestrator")
+
+checkpointer = MemorySaver()
+app_graph = workflow.compile(checkpointer=checkpointer)

@@ -1,12 +1,11 @@
 
-import os
-from fastapi import FastAPI
 from dotenv import load_dotenv
+
+load_dotenv()
+
+from fastapi import FastAPI
 # Importa o conjunto de rotas HTTP da camada de adapters da API.
 from api.adapters.http.routes import router
-
-# Carrega as variáveis de configuração definidas no arquivo .env.
-load_dotenv()
 
 # Cria a instância principal da aplicação FastAPI e define seus metadados.
 app = FastAPI(

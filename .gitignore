@@ -4,3 +4,5 @@ __pycache__/
 *.pyc
 .env
 *.pkl
+generated_pdfs/*.pdf
+!generated_pdfs/.gitkeep

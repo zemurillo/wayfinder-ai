@@ -2,6 +2,10 @@ import os
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 from serpapi import GoogleSearch
+from reportlab.lib.pagesizes import letter
+from reportlab.lib import colors
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
 load_dotenv()
 
@@ -82,6 +86,58 @@ def calcular_viabilidade_milhas(preco_dinheiro: float, quantidade_milhas: int, t
         f"• CPM (Custo por Milha): R$ {cpm:.2f} por 1.000 milhas\n"
         f"• Parecer: {recomendacao}"
     )
+
+@mcp.tool()
+def gerar_pdf_roteiro(destino: str, dias: int, conteudo_roteiro: str) -> str:
+    """Gera um arquivo PDF formatado com o roteiro de viagem detalhado."""
+    try:
+        output_dir = os.path.join(os.getcwd(), "generated_pdfs")
+        os.makedirs(output_dir, exist_ok=True)
+        
+        nome_arquivo = f"Roteiro_{destino.replace(' ', '_')}_{dias}dias.pdf"
+        filepath = os.path.join(output_dir, nome_arquivo)
+        
+        doc = SimpleDocTemplate(
+            filepath,
+            pagesize=letter,
+            rightMargin=40, leftMargin=40,
+            topMargin=40, bottomMargin=40
+        )
+        
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle(
+            'TitleStyle',
+            parent=styles['Heading1'],
+            fontSize=18,
+            leading=22,
+            textColor=colors.HexColor('#1E3A8A'),
+            spaceAfter=15
+        )
+        body_style = ParagraphStyle(
+            'BodyStyle',
+            parent=styles['BodyText'],
+            fontSize=10,
+            leading=14,
+            spaceAfter=8
+        )
+        
+        story = [
+            Paragraph(f"✈️ Roteiro Exclusivo: {destino} ({dias} dias)", title_style),
+            Spacer(1, 10)
+        ]
+        
+        for linha in conteudo_roteiro.split("\n"):
+            if linha.strip():
+                texto_fmt = linha.replace("**", "<b>", 1).replace("**", "</b>", 1)
+                story.append(Paragraph(texto_fmt, body_style))
+            else:
+                story.append(Spacer(1, 4))
+                
+        doc.build(story)
+        return f"PDF gerado com sucesso! Caminho: {filepath}"
+    
+    except Exception as e:
+        return f"Erro ao gerar PDF: {str(e)}"
 
 
 if __name__ == "__main__":
