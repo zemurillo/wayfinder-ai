@@ -1,11 +1,11 @@
 from typing import TypedDict, Annotated, Sequence
 from langchain_core.messages import BaseMessage, SystemMessage, AIMessage, HumanMessage
-from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.checkpoint.memory import MemorySaver
 
+from api.application.agents.chat_model import create_chat_model
 from api.application.agents.tools import (
     pesquisar_passagens_web,
     calcular_viabilidade_milhas,
@@ -21,8 +21,7 @@ class AgentState(TypedDict):
 
 # 2. Ferramentas e LLM
 todas_tools = [pesquisar_passagens_web, calcular_viabilidade_milhas, gerar_pdf_roteiro]
-llm = ChatGroq(model="openai/gpt-oss-120b")
-llm_with_tools = llm.bind_tools(todas_tools)
+llm_with_tools = create_chat_model(tools=todas_tools)
 
 
 # --- NÓ 1: VALIDADOR DE ENTRADA (REGEX + LLM) ---

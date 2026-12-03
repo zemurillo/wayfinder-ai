@@ -1,4 +1,6 @@
 import os
+import re
+from datetime import datetime
 from typing import Optional
 
 from langchain_core.tools import tool
@@ -9,46 +11,57 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
 
-@tool
-def pesquisar_passagens_web(
+
+def _pesquisar_passagens_web(
     origem: str,
     destino: str,
     data_ida: str,
     data_volta: Optional[str] = None,
 ) -> str:
-    """
-    Pesquisa preços reais de passagens aéreas no Google Flights usando SerpAPI.
-    
-    Args:
-        origem: Código IATA de origem (ex: 'GRU', 'CGH')
-        destino: Código IATA de destino (ex: 'IGU', 'SDU')
-        data_ida: Data de ida no formato YYYY-MM-DD
-        data_volta: Data de volta opcional no formato YYYY-MM-DD
-    """
     try:
         api_key = os.getenv("SERPAPI_API_KEY")
         if not api_key:
             return "Erro: SERPAPI_API_KEY não configurada no ambiente."
+
+        origem = origem.strip().upper()
+        destino = destino.strip().upper()
+        if not re.fullmatch(r"[A-Z]{3}", origem) or not re.fullmatch(
+            r"[A-Z]{3}", destino
+        ):
+            return (
+                "Erro: origem e destino devem ser códigos IATA de aeroporto com "
+                "3 letras (por exemplo, GRU para São Paulo e MAD para Madrid)."
+            )
+
+        try:
+            data_ida_iso = _normalizar_data_voo(data_ida)
+            data_volta_iso = (
+                _normalizar_data_voo(data_volta) if data_volta else None
+            )
+        except ValueError as exc:
+            return f"Erro: {exc}"
 
         # Parâmetros estruturados para o Google Flights Engine
         params = {
             "engine": "google_flights",
             "departure_id": origem,
             "arrival_id": destino,
-            "outbound_date": data_ida,
+            "outbound_date": data_ida_iso,
             "currency": "BRL",
             "hl": "pt-br",
             "api_key": api_key
         }
 
-        if data_volta:
-            params["return_date"] = data_volta
+        if data_volta_iso:
+            params["return_date"] = data_volta_iso
             params["type"] = "1"  # 1 = Ida e Volta (Round trip)
         else:
             params["type"] = "2"  # 2 = Somente Ida (One way)
 
         search = GoogleSearch(params)
         results = search.get_dict()
+        if results.get("error"):
+            return f"Erro retornado pela SerpAPI: {results['error']}"
 
         # Extrai os melhores voos (best_flights) ou outros voos (other_flights)
         flights_data = results.get("best_flights", []) or results.get("other_flights", [])
@@ -67,6 +80,37 @@ def pesquisar_passagens_web(
 
     except Exception as e:
         return f"Erro ao realizar busca de voos: {str(e)}"
+
+
+def _normalizar_data_voo(data: str) -> str:
+    """Converte datas ISO ou brasileiras para o formato YYYY-MM-DD da SerpAPI."""
+    for formato in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(data.strip(), formato).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    raise ValueError(
+        f"data '{data}' inválida; use YYYY-MM-DD ou DD/MM/YYYY."
+    )
+
+
+@tool
+def pesquisar_passagens_web(
+    origem: str,
+    destino: str,
+    data_ida: str,
+    data_volta: Optional[str] = None,
+) -> str:
+    """Pesquisa passagens aéreas no Google Flights via SerpAPI.
+
+    Args:
+        origem: Código IATA de aeroporto com 3 letras (ex.: GRU para São Paulo).
+        destino: Código IATA de aeroporto com 3 letras (ex.: MAD para Madrid).
+        data_ida: Data de ida em YYYY-MM-DD ou DD/MM/YYYY.
+        data_volta: Data de volta opcional em YYYY-MM-DD ou DD/MM/YYYY.
+    """
+    return _pesquisar_passagens_web(origem, destino, data_ida, data_volta)
+
 
 @tool
 def calcular_viabilidade_milhas(preco_dinheiro: float, quantidade_milhas: int, taxas_embarque: float = 0.0) -> str:

@@ -29,6 +29,7 @@ class ChatResponse(BaseModel):
     session_id: str
     response: str
     tool_calls_executed: List[str] = Field(default_factory=list, description="Lista de ferramentas acionadas pelo agente")
+    models_used: List[str] = Field(default_factory=list, description="Modelos usados para gerar a resposta")
 
 class HealthCheckResponse(BaseModel):
     status: str

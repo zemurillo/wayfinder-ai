@@ -1,14 +1,11 @@
-from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph, START
 from langgraph.prebuilt import ToolNode, tools_condition
+from api.application.agents.chat_model import create_chat_model
 from api.application.agents.tools import gerar_pdf_roteiro
 
 tools_roteiro = [gerar_pdf_roteiro]
 
-llm = ChatGroq(model="llama-3.3-70b-versatile")
-
-model_name="openai/gpt-oss-120b",
-llm_with_tools = llm.bind_tools(tools_roteiro)
+llm_with_tools = create_chat_model(tools=tools_roteiro)
 
 SYSTEM_PROMPT = (
     "Você é o Wayfinder Roteiros, um especialista em planejamento detalhado de viagens. "

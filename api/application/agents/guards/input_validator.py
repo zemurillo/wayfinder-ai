@@ -2,7 +2,7 @@
 import os
 import re
 from dotenv import load_dotenv
-from langchain_groq import ChatGroq
+from api.application.agents.chat_model import create_chat_model
 
 load_dotenv()
 
@@ -21,7 +21,7 @@ PATROES_OFENSIVOS = [
 ]
 
 
-llm_validator = ChatGroq(model="openai/gpt-oss-120b", temperature=0)
+llm_validator = create_chat_model(temperature=0)
 
 SYSTEM_PROMPT_INPUT_VALIDATOR = """Você é um filtro de segurança e escopo.
 Responda EXATAMENTE 'APROVADO' se a mensagem do usuário for uma saudação ou estiver relacionada a viagens, turismo, voos, milhas, cotações ou roteiros.

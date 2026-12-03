@@ -46,6 +46,8 @@ for msg in st.session_state.messages:
         # Exibe badges visuais se ferramentas foram acionadas nessa mensagem
         if "tools" in msg and msg["tools"]:
             st.caption(f"🛠️ *Ferramentas utilizadas:* {', '.join([f'`{t}`' for t in msg['tools']])}")
+        if msg.get("models_used"):
+            st.caption(f"🤖 *Modelo utilizado:* {', '.join([f'`{model}`' for model in msg['models_used']])}")
 
 # 4. Input do Usuário
 if prompt := st.chat_input("Ex: Vale a pena pagar R$ 900 ou usar 35.000 milhas + R$ 100 de taxa de GRU para IGU?"):
@@ -64,15 +66,19 @@ if prompt := st.chat_input("Ex: Vale a pena pagar R$ 900 ou usar 35.000 milhas +
 
             texto_resposta = dados_resposta.get("response", "Sem resposta.")
             tools_rodadas = dados_resposta.get("tool_calls_executed", [])
+            modelos_usados = dados_resposta.get("models_used", [])
 
             # Renderiza no chat
             st.markdown(texto_resposta)
             if tools_rodadas:
                 st.caption(f"🛠️ *Ferramentas utilizadas:* {', '.join([f'`{t}`' for t in tools_rodadas])}")
+            if modelos_usados:
+                st.caption(f"🤖 *Modelo utilizado:* {', '.join([f'`{model}`' for model in modelos_usados])}")
 
     # Salva no histórico da sessão do Streamlit
     st.session_state.messages.append({
         "role": "assistant",
         "content": texto_resposta,
-        "tools": tools_rodadas
+        "tools": tools_rodadas,
+        "models_used": modelos_usados,
     })

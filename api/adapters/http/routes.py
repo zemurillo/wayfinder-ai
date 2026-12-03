@@ -43,6 +43,24 @@ async def processar_chat(payload: ChatRequest, background_tasks: BackgroundTasks
             for call in msg.tool_calls
         ]
 
+        ultima_mensagem_usuario = next(
+            (
+                index
+                for index in range(len(messages) - 1, -1, -1)
+                if isinstance(messages[index], HumanMessage)
+            ),
+            -1,
+        )
+        modelos_usados = []
+        for msg in messages[ultima_mensagem_usuario + 1 :]:
+            if isinstance(msg, AIMessage):
+                model_name = (
+                    msg.response_metadata.get("model_name")
+                    or msg.response_metadata.get("model")
+                )
+                if model_name and model_name not in modelos_usados:
+                    modelos_usados.append(str(model_name))
+
         # Salva histórico no Supabase
         background_tasks.add_task(repo.salvar_mensagem, payload.session_id, "user", payload.message)
         background_tasks.add_task(repo.salvar_mensagem, payload.session_id, "assistant", resposta_final)
@@ -50,7 +68,8 @@ async def processar_chat(payload: ChatRequest, background_tasks: BackgroundTasks
         return ChatResponse(
             session_id=payload.session_id,
             response=resposta_final,
-            tool_calls_executed=tools_executadas
+            tool_calls_executed=tools_executadas,
+            models_used=modelos_usados,
         )
 
     except Exception as e:

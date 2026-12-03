@@ -16,15 +16,18 @@ def enviar_mensagem_api(session_id: str, message: str) -> Optional[Dict[str, Any
             return response.json()
         return {
             "response": f"Erro na API ({response.status_code}): {response.text}",
-            "tool_calls_executed": []
+            "tool_calls_executed": [],
+            "models_used": [],
         }
     except requests.exceptions.ConnectionError:
         return {
             "response": "⚠️ Não foi possível conectar ao servidor backend. Certifique-se de que a API FastAPI está rodando na porta 8000.",
-            "tool_calls_executed": []
+            "tool_calls_executed": [],
+            "models_used": [],
         }
     except Exception as e:
         return {
             "response": f"Erro inesperado ao se comunicar com a API: {str(e)}",
-            "tool_calls_executed": []
+            "tool_calls_executed": [],
+            "models_used": [],
         }

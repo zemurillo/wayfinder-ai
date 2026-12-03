@@ -1,12 +1,12 @@
 import asyncio
 from typing import TypedDict, Annotated, Sequence
 from langchain_core.messages import BaseMessage, SystemMessage, AIMessage, HumanMessage
-from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.checkpoint.memory import MemorySaver
 
+from api.application.agents.chat_model import create_chat_model
 from api.application.agents.mcp_client import obter_ferramentas_mcp
 from api.application.agents.prompt_templates import SYSTEM_PROMPT
 from api.application.agents.guards.input_validator import executar_input_guard
@@ -29,10 +29,9 @@ def _carregar_tools_mcp():
 
 
 mcp_tools = _carregar_tools_mcp()
-
 # 3. LLM com binding das ferramentas vindas do MCP
-llm = ChatGroq(model="openai/gpt-oss-120b")
-llm_with_tools = llm.bind_tools(mcp_tools)
+# 3. LLM com binding das ferramentas vindas do MCP
+llm_with_tools = create_chat_model(tools=mcp_tools)
 
 
 # --- NÓ 1: VALIDADOR DE ENTRADA (REGEX + LLM) ---

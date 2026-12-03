@@ -1,11 +1,14 @@
 import os
+from typing import Optional
+
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
-from serpapi import GoogleSearch
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+
+from api.application.agents.tools import _pesquisar_passagens_web as pesquisar_passagens_web_impl
 
 load_dotenv()
 
@@ -14,49 +17,21 @@ mcp = FastMCP("Wayfinder-Tools-Server")
 
 
 @mcp.tool()
-def pesquisar_passagens_web(origem: str, destino: str, data_ida: str, data_volta: str = None) -> str:
-    """Pesquisa preços reais de passagens aéreas no Google Flights usando SerpAPI."""
-    try:
-        api_key = os.getenv("SERPAPI_API_KEY")
-        if not api_key:
-            return "Erro: SERPAPI_API_KEY não configurada."
+def pesquisar_passagens_web(
+    origem: str,
+    destino: str,
+    data_ida: str,
+    data_volta: Optional[str] = None,
+) -> str:
+    """Pesquisa passagens aéreas no Google Flights via SerpAPI.
 
-        params = {
-            "engine": "google_flights",
-            "departure_id": origem,
-            "arrival_id": destino,
-            "outbound_date": data_ida,
-            "currency": "BRL",
-            "hl": "pt-br",
-            "api_key": api_key
-        }
-
-        if data_volta:
-            params["return_date"] = data_volta
-            params["type"] = "1"
-        else:
-            params["type"] = "2"
-
-        search = GoogleSearch(params)
-        results = search.get_dict()
-
-        flights_data = results.get("best_flights", []) or results.get("other_flights", [])
-
-        if not flights_data:
-            return f"Nenhum voo encontrado para a rota {origem} -> {destino} nas datas informadas."
-
-        resumo_voos = []
-        for flight in flights_data[:3]:
-            preco = flight.get("price", "N/A")
-            airline = flight.get("flights", [{}])[0].get("airline", "Companhia desconhecida")
-            duration = flight.get("total_duration", "N/A")
-            resumo_voos.append(f"- {airline}: R$ {preco} (Duração: {duration} min)")
-
-        return f"Cotações encontradas para {origem} -> {destino}:\n" + "\n".join(resumo_voos)
-
-    except Exception as e:
-        return f"Erro ao realizar busca de voos: {str(e)}"
-
+    Args:
+        origem: Código IATA de aeroporto com 3 letras (ex.: GRU para São Paulo).
+        destino: Código IATA de aeroporto com 3 letras (ex.: MAD para Madrid).
+        data_ida: Data de ida em YYYY-MM-DD ou DD/MM/YYYY.
+        data_volta: Data de volta opcional em YYYY-MM-DD ou DD/MM/YYYY.
+    """
+    return pesquisar_passagens_web_impl(origem, destino, data_ida, data_volta)
 
 @mcp.tool()
 def calcular_viabilidade_milhas(preco_dinheiro: float, quantidade_milhas: int, taxas_embarque: float = 0.0) -> str:
