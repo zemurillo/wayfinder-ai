@@ -73,7 +73,7 @@ def baixar_pdf_roteiro(filename: str):
 @router.post("/chat", response_model=ChatResponse, tags=["Agente Wayfinder"])
 async def processar_chat(payload: ChatRequest, background_tasks: BackgroundTasks):
     try:
-        # O grafo agora executa: Input Guard (Regex+LLM) -> Orchestrator -> Tools/Response
+        # O grafo executa: Input Guard (Regex) -> Orchestrator -> Tools/Response
         config = {"configurable": {"thread_id": payload.session_id}}
         resultado = await app_graph.ainvoke(
             {"messages": [HumanMessage(content=payload.message)]},

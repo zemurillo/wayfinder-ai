@@ -24,7 +24,7 @@ todas_tools = [pesquisar_passagens_web, calcular_viabilidade_milhas, gerar_pdf_r
 llm_with_tools = create_chat_model(tools=todas_tools)
 
 
-# --- NÓ 1: VALIDADOR DE ENTRADA (REGEX + LLM) ---
+# --- NÓ 1: VALIDADOR DE ENTRADA (REGEX) ---
 def input_guard_node(state: AgentState):
     messages = state["messages"]
     

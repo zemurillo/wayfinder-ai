@@ -34,7 +34,7 @@ mcp_tools = _carregar_tools_mcp()
 llm_with_tools = create_chat_model(tools=mcp_tools)
 
 
-# --- NÓ 1: VALIDADOR DE ENTRADA (REGEX + LLM) ---
+# --- NÓ 1: VALIDADOR DE ENTRADA (REGEX) ---
 def input_guard_node(state: AgentState):
     messages = state["messages"]
 

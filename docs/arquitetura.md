@@ -11,31 +11,41 @@ de conversas no Supabase. A API seleciona o grafo local ou o grafo que carrega
 ferramentas via MCP, conforme `USE_MCP`. A aplicação Streamlit e a API estão
 implantadas em produção.
 
-```text
-USUÁRIO
-  | conversa e downloads
-  v
-STREAMLIT (produção)
-  | HTTP: POST /api/v1/chat
-  |       GET /api/v1/files/pdfs/{filename}
-  v
-FASTAPI (produção)
-  |-- USE_MCP=false --> LANGGRAPH + ferramentas locais --+
-  |                                                       |
-  +-- USE_MCP=true ---> LANGGRAPH + ferramentas MCP       |
-                         |                                |
-                         +-- STDIO --> FastMCP local      |
-                                                          v
-                                              FERRAMENTAS DE VIAGEM
-                                                |-- SerpAPI / Google Flights
-                                                |-- Cálculo de CPM
-                                                +-- ReportLab --> PDFs no disco da API
+```mermaid
+flowchart TD
+    U([Usuário]) -->|Chat| UI[Streamlit]
+    UI -->|POST /api/v1/chat| API[FastAPI]
+    API -->|USE_MCP=false| LOCAL[LangGraph local]
+    API -->|USE_MCP=true| GRAPH_MCP[LangGraph MCP]
 
-LANGGRAPH --> OpenAI gpt-4o-mini
-                 +--> fallback Groq openai/gpt-oss-120b
+    LOCAL --> GUARD[Input guard - Regex]
+    GRAPH_MCP --> GUARD
+    GUARD -->|Palavrão detectado| REFUSAL[Recusa]
+    GUARD -->|Aprovada| ORCH[Orquestrador]
+    REFUSAL --> API
 
-FASTAPI -. opcional, grava mensagens em segundo plano .-> Supabase / PostgreSQL
-                                                       tabela chat_history
+    ORCH --> MODEL[OpenAI gpt-4o-mini]
+    MODEL --> ORCH
+    MODEL -->|Fallback| GROQ[Groq openai/gpt-oss-120b]
+    GROQ --> ORCH
+
+    ORCH -->|Ferramentas locais| LOCAL_TOOLS[ToolNode local]
+    ORCH -->|Ferramentas MCP| MCP_CLIENT[Cliente MCP]
+    MCP_CLIENT <-->|STDIO| MCP_SERVER[FastMCP local]
+    LOCAL_TOOLS -->|Pesquisa de voos| FLIGHTS[SerpAPI / Google Flights]
+    MCP_SERVER -->|Pesquisa de voos| FLIGHTS
+    LOCAL_TOOLS -->|Calcula CPM| CPM[Cálculo de milhas]
+    MCP_SERVER -->|Calcula CPM| CPM
+    LOCAL_TOOLS -->|Gera PDF| PDF_DIR[(PDFs no disco da API)]
+    MCP_SERVER -->|Gera PDF| PDF_DIR
+    LOCAL_TOOLS --> ORCH
+    MCP_CLIENT --> ORCH
+
+    ORCH -->|Resposta final| API
+    API -.->|Gravação opcional em segundo plano| DB[(Supabase / PostgreSQL)]
+    UI -->|"GET /api/v1/files/pdfs/{filename}"| API
+    API -->|Lê PDF| PDF_DIR
+    API -->|Resposta e download| UI
 ```
 
 ## Grafo do agente
@@ -43,25 +53,30 @@ FASTAPI -. opcional, grava mensagens em segundo plano .-> Supabase / PostgreSQL
 O grafo principal (`graph.py`) e a variante MCP (`graph_mcp.py`) compartilham
 o padrão de validação, orquestração e uso de ferramentas:
 
-```text
-START
-  |
-  v
-INPUT GUARD -- mensagem reprovada --> END
-  |
-  +-- mensagem aprovada --> ORQUESTRADOR -- resposta final --> END
-                               |
-                               +-- solicita ferramenta --> TOOL NODE
-                                                              |
-                                                              +--> ORQUESTRADOR
+```mermaid
+flowchart TD
+    START([START]) --> MODE{USE_MCP?}
+    MODE -->|Não| LOCAL_GRAPH[LangGraph local]
+    MODE -->|Sim| MCP_GRAPH[LangGraph MCP]
+    LOCAL_GRAPH --> GUARD
+    MCP_GRAPH --> GUARD
+    GUARD{Palavrão detectado?}
+    GUARD -->|Sim| REFUSAL[Recusa por linguagem inadequada]
+    REFUSAL --> END([END])
+    GUARD -->|Não| ORCH[Orquestrador]
+    ORCH -->|Resposta final| END
+    ORCH -->|Chamada de ferramenta local| LOCAL_TOOLS[ToolNode - ferramentas locais]
+    LOCAL_TOOLS --> ORCH
+    ORCH -->|Chamada de ferramenta MCP| MCP_TOOLS[ToolNode - ferramentas MCP]
+    MCP_TOOLS <-->|STDIO| MCP_SERVER[FastMCP local]
+    MCP_TOOLS --> ORCH
 ```
 
-O input guard primeiro verifica expressões ofensivas localmente e depois
-classifica escopo/segurança com o LLM. Se a chamada do LLM de validação falha,
-o comportamento atual permite a mensagem continuar. O orquestrador inclui o
-prompt de sistema e pode chamar pesquisa de passagens, cálculo de CPM e
-geração do PDF. As conversas do LangGraph usam `MemorySaver` em memória do
-processo; esse estado não é armazenado no banco de dados.
+O input guard verifica localmente se a mensagem contém linguagem inadequada;
+mensagens sobre outros assuntos seguem para o agente, que responde conforme o
+prompt de sistema. O orquestrador pode chamar pesquisa de passagens, cálculo de
+CPM e geração do PDF. As conversas do LangGraph usam `MemorySaver` em memória
+do processo; esse estado não é armazenado no banco de dados.
 
 ## Banco de dados
 
@@ -78,7 +93,7 @@ ficam no diretório de arquivos configurado para a API.
 1. O Streamlit cria um `session_id` e envia `POST /api/v1/chat`.
 2. FastAPI valida o corpo (`session_id` e `message`) e invoca o grafo com o
    `thread_id` correspondente.
-3. O input guard verifica linguagem inadequada e classifica a mensagem.
+3. O input guard verifica se a mensagem contém linguagem inadequada.
 4. O orquestrador responde ou solicita uma ferramenta.
 5. O `ToolNode` executa a ferramenta e devolve o resultado ao orquestrador.
 6. FastAPI coleta resposta, ferramentas acionadas e nomes de modelos.
@@ -201,31 +216,41 @@ chat history in Supabase. The API selects either the local graph or the graph
 that loads tools through MCP, based on `USE_MCP`. The Streamlit application
 and API are deployed in production.
 
-```text
-USER
-  | chat and downloads
-  v
-STREAMLIT (production)
-  | HTTP: POST /api/v1/chat
-  |       GET /api/v1/files/pdfs/{filename}
-  v
-FASTAPI (production)
-  |-- USE_MCP=false --> LANGGRAPH + local tools ---------+
-  |                                                      |
-  +-- USE_MCP=true ---> LANGGRAPH + MCP tools            |
-                         |                               |
-                         +-- STDIO --> local FastMCP     |
-                                                         v
-                                             TRAVEL TOOLS
-                                               |-- SerpAPI / Google Flights
-                                               |-- CPM calculation
-                                               +-- ReportLab --> PDFs on API disk
+```mermaid
+flowchart TD
+    U([User]) -->|Chat| UI[Streamlit]
+    UI -->|POST /api/v1/chat| API[FastAPI]
+    API -->|USE_MCP=false| LOCAL[Local LangGraph]
+    API -->|USE_MCP=true| GRAPH_MCP[MCP LangGraph]
 
-LANGGRAPH --> OpenAI gpt-4o-mini
-                 +--> Groq openai/gpt-oss-120b fallback
+    LOCAL --> GUARD[Input guard - Regex]
+    GRAPH_MCP --> GUARD
+    GUARD -->|Profanity detected| REFUSAL[Refusal]
+    GUARD -->|Approved| ORCH[Orchestrator]
+    REFUSAL --> API
 
-FASTAPI -. optional background message writes .-> Supabase / PostgreSQL
-                                                  chat_history table
+    ORCH --> MODEL[OpenAI gpt-4o-mini]
+    MODEL --> ORCH
+    MODEL -->|Fallback| GROQ[Groq openai/gpt-oss-120b]
+    GROQ --> ORCH
+
+    ORCH -->|Local tools| LOCAL_TOOLS[Local ToolNode]
+    ORCH -->|MCP tools| MCP_CLIENT[MCP client]
+    MCP_CLIENT <-->|STDIO| MCP_SERVER[Local FastMCP]
+    LOCAL_TOOLS -->|Flight search| FLIGHTS[SerpAPI / Google Flights]
+    MCP_SERVER -->|Flight search| FLIGHTS
+    LOCAL_TOOLS -->|Calculate CPM| CPM[Miles calculation]
+    MCP_SERVER -->|Calculate CPM| CPM
+    LOCAL_TOOLS -->|Generate PDF| PDF_DIR[(PDFs on API disk)]
+    MCP_SERVER -->|Generate PDF| PDF_DIR
+    LOCAL_TOOLS --> ORCH
+    MCP_CLIENT --> ORCH
+
+    ORCH -->|Final answer| API
+    API -.->|Optional background writes| DB[(Supabase / PostgreSQL)]
+    UI -->|"GET /api/v1/files/pdfs/{filename}"| API
+    API -->|Reads PDF| PDF_DIR
+    API -->|Answer and download| UI
 ```
 
 ## Agent graph
@@ -233,25 +258,30 @@ FASTAPI -. optional background message writes .-> Supabase / PostgreSQL
 The main graph (`graph.py`) and MCP variant (`graph_mcp.py`) share the same
 validation, orchestration, and tool-use pattern:
 
-```text
-START
-  |
-  v
-INPUT GUARD -- rejected message --> END
-  |
-  +-- approved message --> ORCHESTRATOR -- final answer --> END
-                              |
-                              +-- tool request --> TOOL NODE
-                                                      |
-                                                      +--> ORCHESTRATOR
+```mermaid
+flowchart TD
+    START([START]) --> MODE{USE_MCP?}
+    MODE -->|No| LOCAL_GRAPH[Local LangGraph]
+    MODE -->|Yes| MCP_GRAPH[MCP LangGraph]
+    LOCAL_GRAPH --> GUARD
+    MCP_GRAPH --> GUARD
+    GUARD{Profanity detected?}
+    GUARD -->|Yes| REFUSAL[Inappropriate language refusal]
+    REFUSAL --> END([END])
+    GUARD -->|No| ORCH[Orchestrator]
+    ORCH -->|Final answer| END
+    ORCH -->|Local tool call| LOCAL_TOOLS[ToolNode - local tools]
+    LOCAL_TOOLS --> ORCH
+    ORCH -->|MCP tool call| MCP_TOOLS[ToolNode - MCP tools]
+    MCP_TOOLS <-->|STDIO| MCP_SERVER[Local FastMCP]
+    MCP_TOOLS --> ORCH
 ```
 
-The input guard first checks offensive language locally and then uses the LLM
-to classify scope and safety. If the validation LLM call fails, the current
-behavior allows the message to continue. The orchestrator adds the system
-prompt and may call flight search, CPM calculation, and PDF generation tools.
-LangGraph conversation state uses an in-process `MemorySaver`; this state is
-not stored in the database.
+The input guard checks locally whether the message contains inappropriate
+language; messages about other topics proceed to the agent, which responds
+according to the system prompt. The orchestrator may call flight search, CPM
+calculation, and PDF generation tools. LangGraph conversation state uses an
+in-process `MemorySaver`; this state is not stored in the database.
 
 ## Database
 
@@ -268,7 +298,7 @@ configured API file directory.
 1. Streamlit creates a `session_id` and sends `POST /api/v1/chat`.
 2. FastAPI validates the body (`session_id` and `message`) and invokes the
    graph with the corresponding `thread_id`.
-3. The input guard checks offensive language and classifies the message.
+3. The input guard checks whether the message contains inappropriate language.
 4. The orchestrator responds or requests a tool.
 5. `ToolNode` executes the tool and returns its result to the orchestrator.
 6. FastAPI collects the response, executed tools, and model names.
