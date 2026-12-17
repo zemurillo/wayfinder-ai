@@ -2,9 +2,9 @@
 
 > 🇬🇧 *An English version of this README is available [below](#wayfinder-ai-en).*
 
-🔗 **Aplicação em produção:** `[PREENCHER COM A URL PÚBLICA DO STREAMLIT]`
+🔗 **Aplicação em produção:** https://wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app/
 
-🔗 **API em produção:** `[PREENCHER COM A URL PÚBLICA DA API]`
+🔗 **API em produção:** https://wayfinder-ai-8itk.onrender.com
 
 Assistente de viagens e milhas que combina chat, pesquisa de voos, cálculos de
 viabilidade de resgates e geração de roteiros em PDF. A interface Streamlit
@@ -24,8 +24,9 @@ ReportLab · Supabase opcional
 
 ## Status
 
-🚧 Aplicação em desenvolvimento. Preencha as URLs de produção acima após o
-deploy. O uso de PDFs em produção requer armazenamento persistente na API.
+✅ Aplicação e API em produção. Os links públicos acima apontam para os serviços
+implantados. A disponibilidade dos PDFs após reinícios depende da configuração
+de armazenamento persistente na API.
 
 ## Como rodar localmente
 
@@ -89,14 +90,14 @@ Exemplo de corpo para `POST /api/v1/chat`:
 
 ## Deploy e links
 
-O Streamlit deve acessar a API pelo valor de `WAYFINDER_API_URL`. Configure no
-serviço Streamlit a URL pública da API com o prefixo `/api/v1`.
+O Streamlit acessa a API pelo valor de `WAYFINDER_API_URL`. Em produção,
+configure-o como `https://wayfinder-ai-8itk.onrender.com/api/v1`.
 
 | Serviço | Plataforma | URL pública |
 |---|---|---|
-| Frontend | `[PREENCHER: Streamlit Community Cloud ou outra plataforma]` | `[PREENCHER URL]` |
-| API | `[PREENCHER: Render ou outra plataforma]` | `[PREENCHER URL]` |
-| Supabase | `[PREENCHER se utilizado]` | `[PREENCHER URL do projeto ou painel]` |
+| Frontend | Streamlit Community Cloud | [wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app](https://wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app/) |
+| API | Render | [wayfinder-ai-8itk.onrender.com](https://wayfinder-ai-8itk.onrender.com) |
+| Health check | Render | [GET /api/v1/health](https://wayfinder-ai-8itk.onrender.com/api/v1/health) |
 
 Os PDFs são gravados no disco do serviço da API. Em plataformas com disco
 efêmero, os arquivos podem desaparecer após reinícios ou novos deploys. Para
@@ -127,9 +128,9 @@ docs/                  # Documentação da arquitetura
 
 > 🇧🇷 *A versão em português está [acima](#wayfinder-ai).*
 
-🔗 **Production app:** `[FILL IN THE PUBLIC STREAMLIT URL]`
+🔗 **Production app:** https://wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app/
 
-🔗 **Production API:** `[FILL IN THE PUBLIC API URL]`
+🔗 **Production API:** https://wayfinder-ai-8itk.onrender.com
 
 A travel and miles assistant combining chat, flight search, award-redemption
 value calculations, and PDF itinerary generation. The Streamlit UI talks to a
@@ -148,9 +149,9 @@ optional Supabase
 
 ## Status
 
-🚧 Application under development. Fill in the production URLs above after
-deployment. Production PDF downloads require persistent storage on the API
-service.
+✅ Application and API are in production. The public links above point to the
+deployed services. PDF availability after restarts depends on persistent
+storage being configured on the API service.
 
 ## Running locally
 
@@ -214,14 +215,14 @@ Example request body for `POST /api/v1/chat`:
 
 ## Deployment and links
 
-Streamlit reaches the API through `WAYFINDER_API_URL`. Set the public API URL,
-including the `/api/v1` prefix, in the Streamlit service configuration.
+Streamlit reaches the API through `WAYFINDER_API_URL`. In production, set it
+to `https://wayfinder-ai-8itk.onrender.com/api/v1`.
 
 | Service | Platform | Public URL |
 |---|---|---|
-| Frontend | `[FILL IN: Streamlit Community Cloud or another platform]` | `[FILL IN URL]` |
-| API | `[FILL IN: Render or another platform]` | `[FILL IN URL]` |
-| Supabase | `[FILL IN if used]` | `[FILL IN project or dashboard URL]` |
+| Frontend | Streamlit Community Cloud | [wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app](https://wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app/) |
+| API | Render | [wayfinder-ai-8itk.onrender.com](https://wayfinder-ai-8itk.onrender.com) |
+| Health check | Render | [GET /api/v1/health](https://wayfinder-ai-8itk.onrender.com/api/v1/health) |
 
 PDFs are stored on the API service's disk. On platforms with ephemeral disks,
 files can disappear after restarts or new deployments. To preserve them, mount

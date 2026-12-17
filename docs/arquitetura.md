@@ -8,37 +8,34 @@ O sistema separa explicitamente o **frontend Streamlit**, o **backend FastAPI**,
 o **agente LangGraph** e o **banco de dados Supabase**. O Streamlit chama a API
 por HTTP; a API orquestra o agente e, quando configurado, persiste o histórico
 de conversas no Supabase. A API seleciona o grafo local ou o grafo que carrega
-ferramentas via MCP, conforme `USE_MCP`.
+ferramentas via MCP, conforme `USE_MCP`. A aplicação Streamlit e a API estão
+implantadas em produção.
 
-```mermaid
-flowchart LR
-    U([Usuário])
-    subgraph FRONTEND[Frontend]
-        S[Streamlit]
-    end
-    subgraph BACKEND[Backend]
-        API[FastAPI]
-        API --> G{USE_MCP}
-        G -->|false| LG[LangGraph com ferramentas locais]
-        G -->|true| GM[LangGraph com ferramentas MCP]
-        GM -->|STDIO| MCP[FastMCP local]
-        LG --> TOOLS[Ferramentas de viagem]
-        GM --> TOOLS
-    end
-    subgraph PERSISTENCE[Persistência]
-        DB[(Supabase / PostgreSQL<br/>tabela chat_history)]
-        FS[(Armazenamento de PDFs<br/>disco da API)]
-    end
-    LG --> LLM[OpenAI gpt-4o-mini]
-    GM --> LLM
-    LLM -.->|fallback se falhar| GROQ[Groq openai/gpt-oss-120b]
-    TOOLS --> SERP[SerpAPI / Google Flights]
-    TOOLS --> CALC[Cálculo de CPM]
-    TOOLS --> PDF[ReportLab]
-    PDF --> FS
-    U <-->|chat e downloads| S
-    S -->|HTTP: POST /api/v1/chat<br/>GET /api/v1/files/pdfs/{filename}| API
-    API -.->|opcional: grava mensagens<br/>em segundo plano| DB
+```text
+USUÁRIO
+  | conversa e downloads
+  v
+STREAMLIT (produção)
+  | HTTP: POST /api/v1/chat
+  |       GET /api/v1/files/pdfs/{filename}
+  v
+FASTAPI (produção)
+  |-- USE_MCP=false --> LANGGRAPH + ferramentas locais --+
+  |                                                       |
+  +-- USE_MCP=true ---> LANGGRAPH + ferramentas MCP       |
+                         |                                |
+                         +-- STDIO --> FastMCP local      |
+                                                          v
+                                              FERRAMENTAS DE VIAGEM
+                                                |-- SerpAPI / Google Flights
+                                                |-- Cálculo de CPM
+                                                +-- ReportLab --> PDFs no disco da API
+
+LANGGRAPH --> OpenAI gpt-4o-mini
+                 +--> fallback Groq openai/gpt-oss-120b
+
+FASTAPI -. opcional, grava mensagens em segundo plano .-> Supabase / PostgreSQL
+                                                       tabela chat_history
 ```
 
 ## Grafo do agente
@@ -46,14 +43,17 @@ flowchart LR
 O grafo principal (`graph.py`) e a variante MCP (`graph_mcp.py`) compartilham
 o padrão de validação, orquestração e uso de ferramentas:
 
-```mermaid
-flowchart TD
-    START([START]) --> VALID[Input guard]
-    VALID -->|mensagem inválida| END([END])
-    VALID -->|aprovada| AGENT[Orquestrador]
-    AGENT -->|resposta final| END
-    AGENT -->|tool call| TOOLS[ToolNode]
-    TOOLS --> AGENT
+```text
+START
+  |
+  v
+INPUT GUARD -- mensagem reprovada --> END
+  |
+  +-- mensagem aprovada --> ORQUESTRADOR -- resposta final --> END
+                               |
+                               +-- solicita ferramenta --> TOOL NODE
+                                                              |
+                                                              +--> ORQUESTRADOR
 ```
 
 O input guard primeiro verifica expressões ofensivas localmente e depois
@@ -152,20 +152,20 @@ gerador é importado, portanto deve estar definida antes de iniciar a API.
 
 ## Deploy e URLs
 
-Preencha os endereços quando os serviços forem publicados:
+Os serviços estão publicados nos endereços abaixo:
 
 | Serviço | Plataforma | URL |
 |---|---|---|
-| Frontend | `[PREENCHER]` | `[PREENCHER LINK DE PRODUÇÃO]` |
-| API | `[PREENCHER]` | `[PREENCHER LINK DE PRODUÇÃO]` |
-| API health check | API | `[PREENCHER URL]/api/v1/health` |
-| Supabase | `[PREENCHER se utilizado]` | `[PREENCHER]` |
+| Frontend | Streamlit Community Cloud | [wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app](https://wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app/) |
+| API | Render | [wayfinder-ai-8itk.onrender.com](https://wayfinder-ai-8itk.onrender.com) |
+| Health check | Render | [GET /api/v1/health](https://wayfinder-ai-8itk.onrender.com/api/v1/health) |
 
-O serviço Streamlit deve receber `WAYFINDER_API_URL` apontando para a API
-pública e incluindo `/api/v1`. Configure chaves de provedores como secrets do
-serviço. Se os PDFs precisarem sobreviver a deploys/reinícios, configure
-armazenamento persistente na API. Configure o mesmo `WAYFINDER_PDF_DIR` no
-processo da API e no processo MCP filho; o cliente MCP herda o ambiente da API.
+No serviço Streamlit, configure `WAYFINDER_API_URL` como
+`https://wayfinder-ai-8itk.onrender.com/api/v1`. Configure chaves de provedores
+como secrets do serviço. Se os PDFs precisarem sobreviver a deploys/reinícios,
+configure armazenamento persistente na API. Configure o mesmo
+`WAYFINDER_PDF_DIR` no processo da API e no processo MCP filho; o cliente MCP
+herda o ambiente da API.
 
 ## Estrutura relevante
 
@@ -198,37 +198,34 @@ The system explicitly separates the **Streamlit frontend**, **FastAPI
 backend**, **LangGraph agent**, and **Supabase database**. Streamlit calls the
 API over HTTP; the API orchestrates the agent and, when configured, persists
 chat history in Supabase. The API selects either the local graph or the graph
-that loads tools through MCP, based on `USE_MCP`.
+that loads tools through MCP, based on `USE_MCP`. The Streamlit application
+and API are deployed in production.
 
-```mermaid
-flowchart LR
-    U([User])
-    subgraph FRONTEND[Frontend]
-        S[Streamlit]
-    end
-    subgraph BACKEND[Backend]
-        API[FastAPI]
-        API --> G{USE_MCP}
-        G -->|false| LG[LangGraph with local tools]
-        G -->|true| GM[LangGraph with MCP tools]
-        GM -->|STDIO| MCP[Local FastMCP]
-        LG --> TOOLS[Travel tools]
-        GM --> TOOLS
-    end
-    subgraph PERSISTENCE[Persistence]
-        DB[(Supabase / PostgreSQL<br/>chat_history table)]
-        FS[(PDF storage<br/>API disk)]
-    end
-    LG --> LLM[OpenAI gpt-4o-mini]
-    GM --> LLM
-    LLM -.->|fallback on failure| GROQ[Groq openai/gpt-oss-120b]
-    TOOLS --> SERP[SerpAPI / Google Flights]
-    TOOLS --> CALC[CPM calculation]
-    TOOLS --> PDF[ReportLab]
-    PDF --> FS
-    U <-->|chat and downloads| S
-    S -->|HTTP: POST /api/v1/chat<br/>GET /api/v1/files/pdfs/{filename}| API
-    API -.->|optional: background message writes| DB
+```text
+USER
+  | chat and downloads
+  v
+STREAMLIT (production)
+  | HTTP: POST /api/v1/chat
+  |       GET /api/v1/files/pdfs/{filename}
+  v
+FASTAPI (production)
+  |-- USE_MCP=false --> LANGGRAPH + local tools ---------+
+  |                                                      |
+  +-- USE_MCP=true ---> LANGGRAPH + MCP tools            |
+                         |                               |
+                         +-- STDIO --> local FastMCP     |
+                                                         v
+                                             TRAVEL TOOLS
+                                               |-- SerpAPI / Google Flights
+                                               |-- CPM calculation
+                                               +-- ReportLab --> PDFs on API disk
+
+LANGGRAPH --> OpenAI gpt-4o-mini
+                 +--> Groq openai/gpt-oss-120b fallback
+
+FASTAPI -. optional background message writes .-> Supabase / PostgreSQL
+                                                  chat_history table
 ```
 
 ## Agent graph
@@ -236,14 +233,17 @@ flowchart LR
 The main graph (`graph.py`) and MCP variant (`graph_mcp.py`) share the same
 validation, orchestration, and tool-use pattern:
 
-```mermaid
-flowchart TD
-    START([START]) --> VALID[Input guard]
-    VALID -->|invalid message| END([END])
-    VALID -->|approved| AGENT[Orchestrator]
-    AGENT -->|final answer| END
-    AGENT -->|tool call| TOOLS[ToolNode]
-    TOOLS --> AGENT
+```text
+START
+  |
+  v
+INPUT GUARD -- rejected message --> END
+  |
+  +-- approved message --> ORCHESTRATOR -- final answer --> END
+                              |
+                              +-- tool request --> TOOL NODE
+                                                      |
+                                                      +--> ORCHESTRATOR
 ```
 
 The input guard first checks offensive language locally and then uses the LLM
@@ -342,20 +342,19 @@ set before starting the API.
 
 ## Deployment and URLs
 
-Fill in the URLs when the services are published:
+The services are published at the following URLs:
 
 | Service | Platform | URL |
 |---|---|---|
-| Frontend | `[FILL IN]` | `[FILL IN PRODUCTION LINK]` |
-| API | `[FILL IN]` | `[FILL IN PRODUCTION LINK]` |
-| API health check | API | `[FILL IN URL]/api/v1/health` |
-| Supabase | `[FILL IN if used]` | `[FILL IN]` |
+| Frontend | Streamlit Community Cloud | [wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app](https://wayfinder-ai-jhacdalvujmnsfffelzgkj.streamlit.app/) |
+| API | Render | [wayfinder-ai-8itk.onrender.com](https://wayfinder-ai-8itk.onrender.com) |
+| Health check | Render | [GET /api/v1/health](https://wayfinder-ai-8itk.onrender.com/api/v1/health) |
 
-The Streamlit service must set `WAYFINDER_API_URL` to the public API URL,
-including `/api/v1`. Configure provider keys as service secrets. If PDFs must
-survive deploys/restarts, configure persistent storage on the API. Set the same
-`WAYFINDER_PDF_DIR` for the API and MCP child process; the MCP client inherits
-the API process environment.
+Set `WAYFINDER_API_URL` to `https://wayfinder-ai-8itk.onrender.com/api/v1` in
+the Streamlit service. Configure provider keys as service secrets. If PDFs
+must survive deploys/restarts, configure persistent storage on the API. Set the
+same `WAYFINDER_PDF_DIR` for the API and MCP child process; the MCP client
+inherits the API process environment.
 
 ## Relevant project structure
 

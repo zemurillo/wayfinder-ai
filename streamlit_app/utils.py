@@ -3,7 +3,21 @@ import re
 import requests
 from typing import Dict, Any, Optional
 
-API_URL = os.getenv("WAYFINDER_API_URL", "http://127.0.0.1:8000/api/v1")
+
+
+import os
+import streamlit as st
+
+try:
+    API_URL = st.secrets["WAYFINDER_API_URL"]
+except Exception:
+    API_URL = os.getenv("WAYFINDER_API_URL", "http://127.0.0.1:8000/api/v1")
+
+API_URL = API_URL.rstrip("/")
+
+
+
+
 _PDF_FILENAME_PATTERN = re.compile(
     r"roteiro-[a-z0-9-]+-\d+-dias-[0-9a-f]{12}\.pdf",
     re.IGNORECASE,
