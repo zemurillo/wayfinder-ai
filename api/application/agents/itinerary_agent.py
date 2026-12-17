@@ -2,6 +2,7 @@ from langgraph.graph import StateGraph, START
 from langgraph.prebuilt import ToolNode, tools_condition
 from api.application.agents.chat_model import create_chat_model
 from api.application.agents.tools import gerar_pdf_roteiro
+from api.application.agents.prompt_templates import ITINERARY_PDF_SKILL
 
 tools_roteiro = [gerar_pdf_roteiro]
 
@@ -12,7 +13,9 @@ SYSTEM_PROMPT = (
     "Ao receber um destino, número de dias e estilo do viajante, monte um itinerário dia a dia completo "
     "com horários, sugestões de passeios e restaurantes. "
     "Sempre que o usuário solicitar a versão em PDF ou quando terminar de montar o roteiro, invoque a ferramenta "
-    "'gerar_pdf_roteiro' para entregar o arquivo pronto para download."
+    "'gerar_pdf_roteiro' para entregar o arquivo pronto para download. "
+    "Siga as instruções da skill de PDF abaixo ao preparar o roteiro:\n\n"
+    f"{ITINERARY_PDF_SKILL}"
 )
 
 def agent_node(state):
